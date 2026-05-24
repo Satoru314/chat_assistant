@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>openWakeWord Minimal Demo</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f7f8fa;
+        --surface: #ffffff;
+        --text: #18202b;
+        --muted: #667085;
+        --line: #d8dee8;
+        --accent: #0f766e;
+        --accent-strong: #115e59;
+        --hot: #c2410c;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+          sans-serif;
+      }
+
+      main {
+        width: min(980px, calc(100% - 32px));
+        margin: 0 auto;
+        padding: 40px 0;
+      }
+
+      header {
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 24px;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: clamp(28px, 5vw, 48px);
+        line-height: 1.02;
+        letter-spacing: 0;
+      }
+
+      p {
+        margin: 0;
+        color: var(--muted);
+        line-height: 1.6;
+      }
+
+      button {
+        min-width: 152px;
+        border: 0;
+        border-radius: 8px;
+        padding: 12px 18px;
+        background: var(--accent);
+        color: white;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      button:hover {
+        background: var(--accent-strong);
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+      }
+
+      button.listening {
+        background: var(--hot);
+      }
+
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 22px;
+        box-shadow: 0 12px 32px rgb(16 24 40 / 8%);
+      }
+
+      .status-grid {
+        display: grid;
+        grid-template-columns: 1.2fr 1fr;
+        gap: 18px;
+      }
+
+      .indicator {
+        display: grid;
+        place-items: center;
+        min-height: 280px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fbfcfe;
+      }
+
+      .pulse {
+        display: grid;
+        place-items: center;
+        width: min(62vw, 260px);
+        aspect-ratio: 1;
+        border: 2px solid #c8d5e5;
+        border-radius: 50%;
+        background: radial-gradient(circle, #ffffff 0 56%, #eef4f8 57% 100%);
+        transition:
+          transform 160ms ease,
+          border-color 160ms ease,
+          box-shadow 160ms ease;
+      }
+
+      .pulse.active {
+        transform: scale(1.04);
+        border-color: var(--hot);
+        box-shadow: 0 0 0 16px rgb(194 65 12 / 12%);
+      }
+
+      .pulse strong {
+        display: block;
+        font-size: 22px;
+        letter-spacing: 0;
+      }
+
+      .pulse span {
+        display: block;
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 14px;
+        text-align: center;
+      }
+
+      .models {
+        display: grid;
+        gap: 14px;
+      }
+
+      .model-row {
+        display: grid;
+        gap: 8px;
+      }
+
+      .model-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 14px;
+      }
+
+      .meter {
+        overflow: hidden;
+        height: 12px;
+        border-radius: 999px;
+        background: #e8edf4;
+      }
+
+      .bar {
+        width: 0%;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--accent);
+        transition: width 120ms linear;
+      }
+
+      .log {
+        margin-top: 18px;
+      }
+
+      .log h2 {
+        margin: 0 0 10px;
+        font-size: 16px;
+        letter-spacing: 0;
+      }
+
+      .events {
+        display: grid;
+        gap: 8px;
+        min-height: 42px;
+      }
+
+      .event {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fbfcfe;
+        font-size: 14px;
+      }
+
+      .error {
+        color: #9f1239;
+      }
+
+      @media (max-width: 760px) {
+        header,
+        .status-grid {
+          grid-template-columns: 1fr;
+        }
+
+        header {
+          align-items: stretch;
+        }
+
+        button {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>openWakeWord</h1>
+          <p>Browser microphone audio streams to a local Python wake word detector.</p>
+        </div>
+        <button id="toggle" type="button">Start listening</button>
+      </header>
+
+      <section class="panel status-grid">
+        <div class="indicator">
+          <div id="pulse" class="pulse">
+            <div>
+              <strong id="state">Idle</strong>
+              <span id="detail">Waiting for microphone permission</span>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <p id="server">Connecting to local server...</p>
+          <div id="models" class="models" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section class="panel log">
+        <h2>Detections</h2>
+        <div id="events" class="events">
+          <p>No wake word detected yet.</p>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const toggle = document.querySelector("#toggle");
+      const pulse = document.querySelector("#pulse");
+      const state = document.querySelector("#state");
+      const detail = document.querySelector("#detail");
+      const server = document.querySelector("#server");
+      const models = document.querySelector("#models");
+      const events = document.querySelector("#events");
+
+      let ws;
+      let audioContext;
+      let stream;
+      let source;
+      let processor;
+      let silence;
+      let listening = false;
+      let modelRows = new Map();
+
+      function setStatus(nextState, nextDetail, isError = false) {
+        state.textContent = nextState;
+        detail.textContent = nextDetail;
+        server.classList.toggle("error", isError);
+      }
+
+      function connectSocket() {
+        return new Promise((resolve, reject) => {
+          const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+          ws = new WebSocket(`${protocol}//${location.host}/ws`);
+          ws.binaryType = "arraybuffer";
+
+          ws.addEventListener("open", () => {
+            server.textContent = "Connected";
+            resolve();
+          });
+
+          ws.addEventListener("error", () => {
+            setStatus("Error", "WebSocket connection failed", true);
+            reject(new Error("WebSocket connection failed"));
+          });
+
+          ws.addEventListener("close", () => {
+            server.textContent = "Disconnected";
+            if (listening) stopListening();
+          });
+
+          ws.addEventListener("message", (event) => {
+            const message = JSON.parse(event.data);
+            if (message.type === "ready") renderModels(message.models);
+            if (message.type === "scores") updateScores(message.scores);
+            if (message.type === "wake") showWake(message);
+          });
+        });
+      }
+
+      function renderModels(modelNames) {
+        models.replaceChildren();
+        modelRows = new Map();
+
+        for (const name of modelNames) {
+          const row = document.createElement("div");
+          row.className = "model-row";
+          row.innerHTML = `
+            <div class="model-head">
+              <strong>${name}</strong>
+              <span>0.000</span>
+            </div>
+            <div class="meter"><div class="bar"></div></div>
+          `;
+          models.append(row);
+          modelRows.set(name, {
+            score: row.querySelector("span"),
+            bar: row.querySelector(".bar"),
+          });
+        }
+      }
+
+      function updateScores(scores) {
+        for (const [name, score] of Object.entries(scores)) {
+          const row = modelRows.get(name);
+          if (!row) continue;
+
+          row.score.textContent = Number(score).toFixed(3);
+          row.bar.style.width = `${Math.min(100, Math.max(0, score * 100))}%`;
+        }
+      }
+
+      function showWake(message) {
+        pulse.classList.add("active");
+        setStatus("Detected", `${message.model} (${Number(message.score).toFixed(3)})`);
+        window.setTimeout(() => pulse.classList.remove("active"), 900);
+
+        if (events.querySelector("p")) events.replaceChildren();
+
+        const row = document.createElement("div");
+        row.className = "event";
+        row.innerHTML = `
+          <strong>${message.model}</strong>
+          <span>${new Date(message.time * 1000).toLocaleTimeString()}</span>
+        `;
+        events.prepend(row);
+      }
+
+      function floatToPcm16(samples) {
+        const pcm = new Int16Array(samples.length);
+        for (let i = 0; i < samples.length; i += 1) {
+          const sample = Math.max(-1, Math.min(1, samples[i]));
+          pcm[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+        }
+        return pcm;
+      }
+
+      async function startListening() {
+        toggle.disabled = true;
+        setStatus("Starting", "Requesting microphone access");
+
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+          await connectSocket();
+        }
+
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            autoGainControl: true,
+            echoCancellation: true,
+            noiseSuppression: true,
+          },
+          video: false,
+        });
+
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        audioContext = new AudioContext();
+        await audioContext.resume();
+
+        ws.send(JSON.stringify({ type: "config", sampleRate: audioContext.sampleRate }));
+
+        source = audioContext.createMediaStreamSource(stream);
+        processor = audioContext.createScriptProcessor(4096, 1, 1);
+        silence = audioContext.createGain();
+        silence.gain.value = 0;
+
+        processor.onaudioprocess = (event) => {
+          if (!listening || ws.readyState !== WebSocket.OPEN) return;
+          const samples = event.inputBuffer.getChannelData(0);
+          ws.send(floatToPcm16(samples).buffer);
+        };
+
+        source.connect(processor);
+        processor.connect(silence);
+        silence.connect(audioContext.destination);
+
+        listening = true;
+        toggle.disabled = false;
+        toggle.classList.add("listening");
+        toggle.textContent = "Stop listening";
+        setStatus("Listening", "Say the loaded wake word");
+      }
+
+      function stopListening() {
+        listening = false;
+        toggle.classList.remove("listening");
+        toggle.textContent = "Start listening";
+
+        if (processor) processor.disconnect();
+        if (source) source.disconnect();
+        if (silence) silence.disconnect();
+        if (stream) stream.getTracks().forEach((track) => track.stop());
+        if (audioContext) audioContext.close();
+
+        processor = undefined;
+        source = undefined;
+        silence = undefined;
+        stream = undefined;
+        audioContext = undefined;
+
+        setStatus("Idle", "Microphone stopped");
+      }
+
+      toggle.addEventListener("click", async () => {
+        try {
+          if (listening) {
+            stopListening();
+          } else {
+            await startListening();
+          }
+        } catch (error) {
+          toggle.disabled = false;
+          stopListening();
+          setStatus("Error", error.message, true);
+        }
+      });
+
+      connectSocket().catch(() => {});
+    </script>
+  </body>
+</html>
+

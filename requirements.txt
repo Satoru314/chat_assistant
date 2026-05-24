@@ -1,0 +1,7 @@
+# openwakeword 0.6.0 pulls tflite-runtime on Linux, which has no Python 3.12
+# wheel in this environment. 0.4.0 is ONNX-only and works on Python 3.12.
+openwakeword==0.4.0
+aiohttp==3.13.5
+resampy==0.4.3
+numpy>=1.26,<3
+
